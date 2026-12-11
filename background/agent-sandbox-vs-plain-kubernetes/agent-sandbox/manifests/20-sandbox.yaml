@@ -1,0 +1,29 @@
+# Core API: one Sandbox = one singleton, stateful pod with a stable name,
+# a headless Service (stable DNS) and its own PVC.
+apiVersion: agents.x-k8s.io/v1beta1
+kind: Sandbox
+metadata:
+  name: hello
+  namespace: hello
+spec:
+  operatingMode: Running          # flip to Suspended to stop the pod, keep the disk
+  service: true                   # headless Service -> hello.hello.svc.cluster.local
+  podTemplate:
+    spec:
+      containers:
+      - name: agent
+        image: python:3.12-alpine
+        command: ["python", "-u", "/app/server.py"]
+        ports: [{containerPort: 8080}]
+        readinessProbe: {tcpSocket: {port: 8080}, periodSeconds: 1}
+        volumeMounts:
+        - {name: workspace, mountPath: /workspace}
+        - {name: app, mountPath: /app}
+      volumes:
+      - name: app
+        configMap: {name: hello-app}
+  volumeClaimTemplates:           # PVC "workspace-hello", owned by the Sandbox
+  - metadata: {name: workspace}
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources: {requests: {storage: 100Mi}}

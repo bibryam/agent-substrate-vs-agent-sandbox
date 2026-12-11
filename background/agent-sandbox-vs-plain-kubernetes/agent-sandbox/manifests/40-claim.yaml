@@ -1,0 +1,8 @@
+# What a user (or an agent platform) creates per session.
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxClaim
+metadata:
+  name: alice-session
+  namespace: hello
+spec:
+  warmPoolRef: {name: hello-pool}

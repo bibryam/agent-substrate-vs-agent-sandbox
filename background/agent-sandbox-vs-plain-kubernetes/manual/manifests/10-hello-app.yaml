@@ -1,0 +1,20 @@
+# Same "agent" as the Agent Sandbox demo: HTTP server + visit counter on /workspace.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: hello-app
+  namespace: hello
+data:
+  server.py: |
+    import http.server, os, socket, time
+    STATE = "/workspace/visits.txt"
+    BOOT = time.strftime("%H:%M:%S")
+    class H(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            n = int(open(STATE).read()) + 1 if os.path.exists(STATE) else 1
+            open(STATE, "w").write(str(n))
+            msg = f"Hello, World from sandbox pod {socket.gethostname()} | visit #{n} (on disk) | process booted {BOOT}\n"
+            self.send_response(200); self.end_headers(); self.wfile.write(msg.encode())
+        def log_message(self, *a): pass
+    print("listening on :8080", flush=True)
+    http.server.HTTPServer(("", 8080), H).serve_forever()

@@ -1,0 +1,41 @@
+# Extensions: admin defines a template and keeps N sandboxes pre-warmed;
+# users "claim" one and get a running sandbox in ~1s instead of a cold start.
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: hello-template
+  namespace: hello
+spec:
+  service: true
+  # Template sandboxes are network-locked by default (ingress only from the
+  # sandbox-router, egress public internet only). Here we also let in pods
+  # labelled role=client; an empty egress list = no egress at all.
+  networkPolicy:
+    ingress:
+    - from:
+      - podSelector: {matchLabels: {role: client}}
+  podTemplate:
+    spec:
+      containers:
+      - name: agent
+        image: python:3.12-alpine
+        command: ["python", "-u", "/app/server.py"]
+        ports: [{containerPort: 8080}]
+        readinessProbe: {tcpSocket: {port: 8080}, periodSeconds: 1}
+        volumeMounts:
+        - {name: workspace, mountPath: /workspace}
+        - {name: app, mountPath: /app}
+      volumes:
+      - name: workspace
+        emptyDir: {}
+      - name: app
+        configMap: {name: hello-app}
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxWarmPool
+metadata:
+  name: hello-pool
+  namespace: hello
+spec:
+  replicas: 2
+  sandboxTemplateRef: {name: hello-template}

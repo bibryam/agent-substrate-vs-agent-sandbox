@@ -1,0 +1,94 @@
+
+=== 0. Fresh namespace + a client pod and a stranger pod
+
+=== 1. Sandbox -> StatefulSet(replicas: 1) + headless Service + PVC template
+$ k apply -f manifests/20-sandbox.yaml
+service/hello created
+statefulset.apps/hello created
+$ k rollout status statefulset/hello --timeout=120s
+Waiting for 1 pods to be ready...
+partitioned roll out complete: 1 new pods have been updated...
+$ k get statefulset,pod,svc,pvc -l app=hello
+NAME                     READY   AGE
+statefulset.apps/hello   1/1     7s
+
+NAME          READY   STATUS    RESTARTS   AGE
+pod/hello-0   1/1     Running   0          7s
+
+NAME            TYPE        CLUSTER-IP   EXTERNAL-IP   PORT(S)    AGE
+service/hello   ClusterIP   None         <none>        8080/TCP   7s
+
+NAME                                      STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/workspace-hello-0   Bound    pvc-673bf271-2fd8-4af0-82aa-b3883bb38ad2   100Mi      RWO            standard       <unset>                 7s
+$ k get pvc
+NAME                STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+workspace-hello-0   Bound    pvc-673bf271-2fd8-4af0-82aa-b3883bb38ad2   100Mi      RWO            standard       <unset>                 7s
+
+FQDN (we know it by convention; there is no status field) = hello.hello.svc.cluster.local
+
+=== 2. Call it by its stable DNS name
+Hello, World from sandbox pod hello-0 | visit #1 (on disk) | process booted 12:13:21
+Hello, World from sandbox pod hello-0 | visit #2 (on disk) | process booted 12:13:21
+Hello, World from sandbox pod hello-0 | visit #3 (on disk) | process booted 12:13:21
+
+=== 3. Suspend -> scale to 0: pod goes, StatefulSet + Service + PVC stay
+$ k scale statefulset/hello --replicas=0
+statefulset.apps/hello scaled
+$ k wait --for=delete pod/hello-0 --timeout=60s
+pod/hello-0 condition met
+$ k get statefulset,pod -l app=hello
+NAME                     READY   AGE
+statefulset.apps/hello   0/0     40s
+$ k get pvc
+NAME                STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+workspace-hello-0   Bound    pvc-673bf271-2fd8-4af0-82aa-b3883bb38ad2   100Mi      RWO            standard       <unset>                 40s
+
+=== 4. Resume -> scale to 1: new pod, same name, same DNS, same disk
+$ k scale statefulset/hello --replicas=1
+statefulset.apps/hello scaled
+$ k rollout status statefulset/hello --timeout=120s
+Waiting for 1 pods to be ready...
+partitioned roll out complete: 1 new pods have been updated...
+Hello, World from sandbox pod hello-0 | visit #4 (on disk) | process booted 12:13:55
+
+=== 5. WarmPool -> ReplicaSet of 2 idle pods (+ NetworkPolicies)
+$ k apply -f manifests/30-warmpool.yaml
+replicaset.apps/hello-pool created
+networkpolicy.networking.k8s.io/hello-pool-default-deny created
+networkpolicy.networking.k8s.io/hello-pool-allow-client created
+$ k wait --for=condition=Ready pod -l pool=hello-pool,state=idle --timeout=60s
+pod/hello-pool-rdfns condition met
+pod/hello-pool-zjcv7 condition met
+$ k get pod -l pool=hello-pool -L state,claim
+NAME               READY   STATUS    RESTARTS   AGE   STATE   CLAIM
+hello-pool-rdfns   1/1     Running   0          2s    idle    
+hello-pool-zjcv7   1/1     Running   0          2s    idle    
+
+=== 6. SandboxClaim -> ./claim.sh: relabel an idle pod (RS lets go of it and refills)
+claim -> usable in 0.2s
+claimed pod: hello-pool-rdfns  (hello-pool-rdfns.hello.svc.cluster.local)
+Hello, World from sandbox pod hello-pool-rdfns | visit #1 (on disk) | process booted 12:13:56
+owner of hello-pool-rdfns now: '' (empty = released by the ReplicaSet)
+
+=== 6b. NetworkPolicy: same call from an unlabelled pod is dropped; idle pods are unreachable
+(blocked: no response from hello-pool-rdfns.hello.svc.cluster.local within 3s)
+(blocked: no response from 10.244.0.38 within 3s)
+$ k get pod -l pool=hello-pool -L state,claim
+NAME               READY   STATUS    RESTARTS   AGE   STATE     CLAIM
+hello-pool-rdfns   1/1     Running   0          10s   claimed   alice-session
+hello-pool-rq54b   1/1     Running   0          8s    idle      
+hello-pool-zjcv7   1/1     Running   0          10s   idle      
+(the ReplicaSet already re-filled itself back to 2 idle pods)
+
+=== 7. Release the claim -> delete the pod (its Service is garbage-collected with it)
+$ k delete pod hello-pool-rdfns --wait
+pod "hello-pool-rdfns" deleted from hello namespace
+$ k get pod,svc -l pool=hello-pool -L state,claim
+NAME                   READY   STATUS    RESTARTS   AGE   STATE   CLAIM
+pod/hello-pool-rq54b   1/1     Running   0          41s   idle    
+pod/hello-pool-zjcv7   1/1     Running   0          43s   idle    
+$ k get svc
+NAME    TYPE        CLUSTER-IP   EXTERNAL-IP   PORT(S)    AGE
+hello   ClusterIP   None         <none>        8080/TCP   84s
+
+Done. Clean up with ./down.sh

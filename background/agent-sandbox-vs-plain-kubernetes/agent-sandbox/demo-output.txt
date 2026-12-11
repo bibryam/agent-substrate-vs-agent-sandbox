@@ -1,0 +1,102 @@
+
+=== 0. Fresh namespace + a client pod to call sandboxes from inside the cluster
+
+=== 1. Create ONE Sandbox (core CRD). The controller makes a pod, a headless Service and a PVC
+$ k apply -f manifests/20-sandbox.yaml
+sandbox.agents.x-k8s.io/hello created
+$ k wait --for=condition=Ready sandbox/hello --timeout=120s
+sandbox.agents.x-k8s.io/hello condition met
+$ k get sandbox,pod,svc,pvc -l !run
+NAME                            READY   REASON              AGE
+sandbox.agents.x-k8s.io/hello   True    DependenciesReady   6s
+
+NAME         READY   STATUS    RESTARTS   AGE
+pod/client   1/1     Running   0          6s
+pod/hello    1/1     Running   0          6s
+
+NAME            TYPE        CLUSTER-IP   EXTERNAL-IP   PORT(S)    AGE
+service/hello   ClusterIP   None         <none>        8080/TCP   6s
+
+NAME                                    STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/workspace-hello   Bound    pvc-9358b49c-963e-4b96-a9ea-ab84c26302a9   100Mi      RWO            standard       <unset>                 6s
+
+status.serviceFQDN = hello.hello.svc.cluster.local
+
+=== 2. Call it by its stable DNS name
+Hello, World from sandbox pod hello | visit #1 (on disk) | process booted 12:11:44
+Hello, World from sandbox pod hello | visit #2 (on disk) | process booted 12:11:44
+Hello, World from sandbox pod hello | visit #3 (on disk) | process booted 12:11:44
+
+=== 3. Suspend it: pod goes away, Sandbox object + PVC stay
+$ k patch sandbox hello --type=merge -p '{"spec":{"operatingMode":"Suspended"}}'
+sandbox.agents.x-k8s.io/hello patched
+$ k wait --for=condition=Suspended sandbox/hello --timeout=60s
+sandbox.agents.x-k8s.io/hello condition met
+$ k get sandbox,pod,svc,pvc -l !run
+NAME                            READY   REASON             AGE
+sandbox.agents.x-k8s.io/hello   False   SandboxSuspended   39s
+
+NAME         READY   STATUS    RESTARTS   AGE
+pod/client   1/1     Running   0          39s
+
+NAME            TYPE        CLUSTER-IP   EXTERNAL-IP   PORT(S)    AGE
+service/hello   ClusterIP   None         <none>        8080/TCP   39s
+
+NAME                                    STATUS   VOLUME                                     CAPACITY   ACCESS MODES   STORAGECLASS   VOLUMEATTRIBUTESCLASS   AGE
+persistentvolumeclaim/workspace-hello   Bound    pvc-9358b49c-963e-4b96-a9ea-ab84c26302a9   100Mi      RWO            standard       <unset>                 39s
+
+=== 4. Resume it: new pod, same name, same DNS, same disk -> counter continues, process is fresh
+$ k patch sandbox hello --type=merge -p '{"spec":{"operatingMode":"Running"}}'
+sandbox.agents.x-k8s.io/hello patched
+$ k wait --for=condition=Ready sandbox/hello --timeout=120s
+sandbox.agents.x-k8s.io/hello condition met
+Hello, World from sandbox pod hello | visit #4 (on disk) | process booted 12:12:18
+
+=== 5. Warm pool: template + 2 pre-warmed sandboxes waiting for users
+$ k apply -f manifests/30-warmpool.yaml
+sandboxtemplate.extensions.agents.x-k8s.io/hello-template created
+sandboxwarmpool.extensions.agents.x-k8s.io/hello-pool created
+$ k get sandboxtemplate,sandboxwarmpool,sandbox
+NAME                                                        AGE
+sandboxtemplate.extensions.agents.x-k8s.io/hello-template   1s
+
+NAME                                                    READY   DESIRED   AGE
+sandboxwarmpool.extensions.agents.x-k8s.io/hello-pool   2       2         1s
+
+NAME                                       READY   REASON              AGE
+sandbox.agents.x-k8s.io/hello              True    DependenciesReady   41s
+sandbox.agents.x-k8s.io/hello-pool-tnsgw   True    DependenciesReady   1s
+sandbox.agents.x-k8s.io/hello-pool-w7zkp   True    DependenciesReady   1s
+
+=== 6. A user claims a sandbox: adopted from the pool, Ready almost instantly
+sandboxclaim.extensions.agents.x-k8s.io/alice-session created
+claim -> Ready in 0.2s
+claimed sandbox: hello-pool-tnsgw  (hello-pool-tnsgw.hello.svc.cluster.local)
+Hello, World from sandbox pod hello-pool-tnsgw | visit #1 (on disk) | process booted 12:12:19
+
+=== 6b. Template sandboxes get a NetworkPolicy: the same call from an unlabelled pod is dropped
+(blocked: no response from hello-pool-tnsgw.hello.svc.cluster.local within 3s)
+$ k get networkpolicy
+NAME                            POD-SELECTOR                                         AGE
+hello-template-network-policy   agents.x-k8s.io/sandbox-template-ref-hash=e5f74634   4s
+$ k get sandboxclaim,sandbox
+NAME                                                    READY   SANDBOX            REASON              AGE
+sandboxclaim.extensions.agents.x-k8s.io/alice-session   True    hello-pool-tnsgw   DependenciesReady   6s
+
+NAME                                       READY   REASON              AGE
+sandbox.agents.x-k8s.io/hello              True    DependenciesReady   47s
+sandbox.agents.x-k8s.io/hello-pool-fp78j   True    DependenciesReady   6s
+sandbox.agents.x-k8s.io/hello-pool-tnsgw   True    DependenciesReady   7s
+sandbox.agents.x-k8s.io/hello-pool-w7zkp   True    DependenciesReady   7s
+(the pool already re-filled itself back to 2 unclaimed sandboxes)
+
+=== 7. Release the claim
+$ k delete sandboxclaim alice-session --wait
+sandboxclaim.extensions.agents.x-k8s.io "alice-session" deleted from hello namespace
+$ k get sandbox
+NAME               READY   REASON              AGE
+hello              True    DependenciesReady   47s
+hello-pool-fp78j   True    DependenciesReady   6s
+hello-pool-w7zkp   True    DependenciesReady   7s
+
+Done. Clean up with ./down.sh

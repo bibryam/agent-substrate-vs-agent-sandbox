@@ -99,6 +99,7 @@ default: it returns before the snapshot upload finishes.
 ├── manifests/              what setup.sh applies, per project
 ├── lib/                    shared shell helpers and the Agent Sandbox SDK calls
 ├── images/                 the overview image
+├── background/             optional, self-contained: Agent Sandbox vs plain Kubernetes
 ├── env.sh                  cluster contexts and settings
 └── setup.sh, run-all.sh, teardown.sh
 ```
@@ -120,6 +121,14 @@ These come from reading source, not from a run, so they are candidates and not f
 - Which request headers reach the agent through each router.
 - What happens when a warm pool or a worker pool runs out of capacity.
 - How long a request is held while a suspended actor resumes, and what the caller gets on timeout.
+
+## Optional: Agent Sandbox vs plain Kubernetes
+
+[`background/agent-sandbox-vs-plain-kubernetes`](background/agent-sandbox-vs-plain-kubernetes/) is a separate,
+self-contained demo and not part of the comparison above. It builds the same Hello World twice on local
+kind clusters: once with Agent Sandbox, and once with only built-in Kubernetes resources (a StatefulSet, a
+ReplicaSet as the warm pool, NetworkPolicies and a small claim script). It shows what Agent Sandbox adds over
+plain Kubernetes. It does not use Substrate.
 
 ## License
 
