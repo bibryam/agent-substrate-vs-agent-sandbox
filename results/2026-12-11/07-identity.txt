@@ -1,0 +1,24 @@
+
+=== 7. Identity: the pod's service account vs an identity per actor ===
+
+
+--- Agent Sandbox: two sandboxes claimed from the same template ---
+sandbox 1: pod probe-pool-2zmxw  serviceAccountName=default  automountServiceAccountToken=false
+           token file inside: ls: cannot access '/var/run/secrets/kubernetes.io/serviceaccount/token': No such file or directory
+sandbox 2: pod probe-pool-gcs26  serviceAccountName=default  automountServiceAccountToken=false
+           token file inside: ls: cannot access '/var/run/secrets/kubernetes.io/serviceaccount/token': No such file or directory
+
+--- Substrate: two actors, each asks the gateway for an actor JWT ---
+rules:
+- https:
+    hostnames: ["httpbin.org"]
+    effects:
+      replaceHeaders:
+      - header: Authorization
+        prefix: "Bearer "
+        actorJwt:
+          audiences: ["https://httpbin.org"]
+          expirationSeconds: 300
+  id1 on lab-68c78fb4cd-f7fdd: httpbin.org received a JWT with iss=https://idp.ate-system.svc  sub=actor/lab/id1  aud=['https://httpbin.org']  lifetime=300s
+  id2 on lab-68c78fb4cd-f7fdd: httpbin.org received a JWT with iss=https://idp.ate-system.svc  sub=actor/lab/id2  aud=['https://httpbin.org']  lifetime=300s
+  the actor's own environment: {} {}

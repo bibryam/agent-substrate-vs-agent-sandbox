@@ -1,0 +1,16 @@
+
+=== 2. Isolation boundary: opt-in RuntimeClass vs always gVisor or microVM ===
+
+
+--- Agent Sandbox: the lab template sets no runtimeClassName (the project default) ---
+RuntimeClasses on this cluster: 
+pod probe-pool-cnm9q: runtimeClassName = ''
+kernel seen by the code inside: Linux version 7.0.14-linuxkit (root@buildkitsandbox) (gcc (Alpine 15.2.0) 15.2.0, GNU ld (GNU Binutils) 2.45.1) #1 SMP PREEMPT Sun Sep 20 16:14:09 UTC 2026
+node kernel:              7.0.14-linuxkit
+
+--- Substrate: the class comes from the WorkerPool; the template cannot turn it off ---
+$ kubectl get workerpool lab -n lab -o jsonpath={.spec.sandboxClasses}
+[{"name":"gvisor"}]
+kernel seen by the code inside: Linux version 4.19.0-gvisor #1 SMP Sun Jan 10 15:06:54 PST 2016
+node kernel:                    7.0.14-linuxkit
+sandbox class in the actor record: gvisor

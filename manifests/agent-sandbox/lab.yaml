@@ -1,0 +1,63 @@
+# Lab resources on the Agent Sandbox cluster (not the install).
+# One template, one warm pool, and the Secret the review agent needs.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: github
+  namespace: lab
+stringData:
+  token: ghp_LAB_FAKE_TOKEN_1234567890
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxTemplate
+metadata:
+  name: probe
+  namespace: lab
+spec:
+  # Left at the defaults on purpose: Managed NetworkPolicy, no runtimeClassName.
+  podTemplate:
+    spec:
+      containers:
+      - name: python-runtime
+        image: us-central1-docker.pkg.dev/k8s-staging-images/agent-sandbox/python-runtime-sandbox:latest-main
+        ports:
+        - containerPort: 8888
+        readinessProbe:
+          httpGet: {path: /, port: 8888}
+          periodSeconds: 1
+        env:
+        - name: DATA_DIR
+          value: /data
+        # The usual way to give a pod a credential: the workload can read it.
+        - name: GITHUB_TOKEN
+          valueFrom:
+            secretKeyRef: {name: github, key: token}
+        volumeMounts:
+        - name: workspace
+          mountPath: /data
+        resources:
+          requests: {cpu: 250m, memory: 256Mi}
+      restartPolicy: OnFailure
+  volumeClaimTemplates:
+  - metadata:
+      name: workspace
+    spec:
+      accessModes: [ReadWriteOnce]
+      resources:
+        requests:
+          storage: 1Gi
+---
+apiVersion: extensions.agents.x-k8s.io/v1beta1
+kind: SandboxWarmPool
+metadata:
+  name: probe-pool
+  namespace: lab
+spec:
+  replicas: 2
+  sandboxTemplateRef:
+    name: probe

@@ -1,0 +1,40 @@
+
+=== 4. Lifecycle: suspend deletes the pod vs suspend checkpoints the process (runs=10) ===
+
+
+--- Agent Sandbox: counters in a background process, a PVC at /data, and /tmp ---
+before: {"memory": 3, "volume": 3, "rootfs": 3, "pid": 15, "hostname": "probe-pool-xfs7t", "process_age_s": 1.1}
+while suspended: pods for this sandbox=<none>  PVCs in lab=Bound Bound Bound
+after resume: same pod? False
+after resume, the old process: {"error": "URLError: <urlopen error [Errno 111] Connection refused>"}
+after resume, probe.py written to the container filesystem: ls: cannot access 'probe.py': No such file or directory
+after restarting the process from the PVC: {"memory": 1, "volume": 4, "rootfs": 1, "pid": 17, "hostname": "probe-pool-xfs7t", "process_age_s": 1.0}
+last: {"memory": 1, "volume": 13, "rootfs": 1, "pid": 15, "hostname": "probe-pool-xfs7t", "process_age_s": 1.0}
+
+runs=10  median suspend (until Suspended)=1751 ms  median resume (until Ready)=932 ms
+raw suspend ms: [1228, 689, 1662, 1758, 1766, 1771, 1784, 1776, 1743, 1695]
+raw resume ms:  [1946, 916, 938, 930, 929, 912, 933, 881, 939, 940]
+
+--- Substrate: template probe-memory ---
+before:  {"memory": 3, "volume": 3, "rootfs": 3, "pid": 1, "hostname": "actor", "process_age_s": 136.9}
+while suspended: actor=SUSPENDED <none>  gVisor process=none (was 118439)  worker pods in lab=1
+after the next request (nobody called resume): RUNNING lab-68c78fb4cd-f7fdd  gVisor process=118548
+after:   {"memory": 4, "volume": 4, "rootfs": 4, "pid": 1, "hostname": "actor", "process_age_s": 137.7}
+last:    {"memory": 13, "volume": 13, "rootfs": 13, "pid": 1, "hostname": "actor", "process_age_s": 144.2}
+
+runs=10  median suspend (CLI call)=136 ms  median wake (first request after suspend)=103 ms
+         median 'kubectl ate get actor' (CLI overhead baseline)=84 ms
+raw suspend ms: 198 128 128 163 115 169 142 130 164 122
+raw wake ms:    144 104 106 131 106 98 102 101 103 101
+
+--- Substrate: template probe-volumes ---
+before:  {"memory": 3, "volume": 3, "rootfs": 3, "pid": 1, "hostname": "actor", "process_age_s": 0.2}
+while suspended: actor=SUSPENDED <none>  gVisor process=none (was 119484)  worker pods in lab=1
+after the next request (nobody called resume): RUNNING lab-68c78fb4cd-f7fdd  gVisor process=119614
+after:   {"memory": 1, "volume": 4, "rootfs": 1, "pid": 1, "hostname": "actor", "process_age_s": 0.1}
+last:    {"memory": 1, "volume": 13, "rootfs": 1, "pid": 1, "hostname": "actor", "process_age_s": 0.0}
+
+runs=10  median suspend (CLI call)=123 ms  median wake (first request after suspend)=1499 ms
+         median 'kubectl ate get actor' (CLI overhead baseline)=87 ms
+raw suspend ms: 103 113 121 112 110 125 134 154 198 143
+raw wake ms:    1451 1459 1282 1484 1598 1562 1599 1515 1872 1215

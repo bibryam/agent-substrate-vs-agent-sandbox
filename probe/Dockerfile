@@ -1,0 +1,4 @@
+FROM python:3.12-slim
+COPY probe.py /probe.py
+ENTRYPOINT ["python3", "/probe.py"]
+CMD ["serve", "80"]

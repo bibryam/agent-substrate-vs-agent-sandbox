@@ -1,0 +1,42 @@
+# Lab resources on the Substrate cluster (not the install).
+# One worker pod sized for several small actors, so density is visible.
+# WORKER_IMAGE is filled in by setup.sh from an existing WorkerPool.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab
+---
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: lab-secrets
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: github
+  namespace: lab-secrets
+stringData:
+  token: ghp_LAB_FAKE_TOKEN_1234567890
+---
+apiVersion: ate.dev/v1
+kind: WorkerPool
+metadata:
+  name: lab
+  namespace: lab
+  labels:
+    workload: lab
+spec:
+  replicas: 1
+  workerImage: ${WORKER_IMAGE}
+  sandboxClasses:
+  - name: gvisor
+  template:
+    resources:
+      # Capacity is read from the limits: room for eight 250m / 256Mi actors.
+      limits:
+        cpu: "2"
+        memory: 2Gi
+      requests:
+        cpu: 250m
+        memory: 2Gi

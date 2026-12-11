@@ -1,0 +1,30 @@
+
+=== 6. Operating it: what each install runs ===
+
+
+--- Agent Sandbox ---
+$ kubectl get pods -n agent-sandbox-system
+NAME                                        READY   STATUS    RESTARTS   AGE
+agent-sandbox-controller-6959dc58ff-862tz   1/1     Running   0          11h
+sandbox-router-78549f767-nvhnp              1/1     Running   0          11h
+sandbox-router-78549f767-tc994              1/1     Running   0          11h
+CRDs: 4
+
+--- Substrate ---
+$ kubectl get pods -n ate-system
+NAME                                       READY   STATUS      RESTARTS   AGE
+ate-api-server-58744b4879-clw8s            2/2     Running     0          6d12h
+ate-api-server-58744b4879-rlm2j            2/2     Running     0          6d12h
+ate-controller-57899f4698-5w4s7            1/1     Running     0          6d12h
+ate-idp-server-cb486f4b9-jtqp2             1/1     Running     0          6d12h
+ate-idp-server-cb486f4b9-sg8ck             1/1     Running     0          6d12h
+atelet-h7g6g                               2/2     Running     0          6d12h
+atenet-egress-74849b65-55qfv               3/3     Running     0          6d12h
+atenet-router-78cf86485d-m6zh4             2/2     Running     0          6d12h
+k8s-credential-provider-65cbf584ff-lqld4   1/1     Running     0          6d12h
+postgres-0                                 2/2     Running     0          6d13h
+rustfs-5885bc6668-lrcwv                    1/1     Running     0          6d12h
+rustfs-bucket-init-p2jt7                   0/1     Completed   0          6d12h
+CRDs: 3
+Worker pod security context (lab pool):
+{"allowPrivilegeEscalation":false,"appArmorProfile":{"type":"Unconfined"},"capabilities":{"add":["NET_ADMIN","SYS_ADMIN","SETUID","SETGID","DAC_OVERRIDE","FOWNER","CHOWN","NET_RAW","SETFCAP","IPC_LOCK"],"drop":["ALL"]},"privileged":false,"runAsGroup":0,"runAsUser":0,"seccompProfile":{"type":"Unconfined"}}

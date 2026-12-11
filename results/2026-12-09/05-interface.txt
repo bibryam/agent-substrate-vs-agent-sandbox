@@ -1,0 +1,16 @@
+
+=== 5. Developer interface: an SDK with exec and files vs HTTP to your own image ===
+
+
+--- Agent Sandbox: the SDK's Hello World ---
+sandbox = client.create_sandbox(warmpool="probe-pool", namespace="lab")
+sandbox.files.write("hello.py", 'print("hello world")\n')
+result = sandbox.commands.run("python3 hello.py")
+stdout='hello world\n' exit=0  (claim + write + run: 252 ms)
+
+--- Substrate: no exec or file API; you send HTTP to whatever your image serves ---
+$ curl -X POST localhost:18601/count      (kubectl ate proxy -> router -> actor)
+{"memory": 1, "volume": 1, "rootfs": 1, "pid": 1, "hostname": "actor", "process_age_s": 170.1}
+
+kubectl ate has no exec verb:
+  admin   completion   create   delete   get   help   logs   proxy   resume   revert   suspend   top   update 

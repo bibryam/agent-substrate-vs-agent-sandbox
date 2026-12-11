@@ -1,0 +1,28 @@
+
+=== 3. Network: both restrict egress; only one keeps the secret out ===
+
+
+--- Agent Sandbox: default managed NetworkPolicy; token mounted from a Secret ---
+  egress to api.github.com               -> 200
+  egress to any other site (pypi.org)    -> 200
+  egress to cluster API (10.96.0.1)      -> URLError: <urlopen error timed out>
+  secret: env inside the sandbox -> {"GITHUB_TOKEN": "ghp_LAB_FAKE_TOKEN_1234567890"}
+
+--- Substrate: one rule for api.github.com; the gateway fills in the token ---
+rules:
+- https:
+    hostnames: ["api.github.com", "httpbin.org"]
+    effects:
+      replaceHeaders:
+      - header: Authorization
+        prefix: "Bearer "
+        credentialUri: ate-secret://k8s.io/default/lab-secrets/github/token
+  egress to api.github.com               -> 200
+  egress to any other site (pypi.org)    -> URLError: <urlopen error [Errno -2] Name or service not known>
+  egress to cluster API (10.96.0.1)      -> URLError: <urlopen error [SSL: UNEXPECTED_EOF_WHILE_READING] EOF occurred in vio
+  secret: env inside the actor -> {}
+  the agent sent 'Bearer placeholder'; httpbin.org received: "Authorization": "Bearer ghp_LAB_FAKE_TOKEN_1234567890",
+
+--- Ingress: both route by a header to the right instance ---
+  Agent Sandbox router: X-Sandbox-ID: <sandbox>   (the SDK sets it)
+  Substrate router:     ate-target-actor: lab/n1   (kubectl ate proxy sets it); a suspended actor is woken by the request

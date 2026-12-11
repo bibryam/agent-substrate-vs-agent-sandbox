@@ -1,0 +1,69 @@
+
+=== 1. Unit and density: a whole pod vs a slot on a shared worker ===
+
+
+--- Agent Sandbox: claim three sandboxes from the warm pool ---
+sandbox 1: create_sandbox took 34 ms (warm pool)
+sandbox 2: create_sandbox took 20 ms (warm pool)
+sandbox 3: create_sandbox took 7198 ms (warm pool)
+
+$ kubectl get sandboxclaim,sandbox,pod -n lab
+NAME                                                             READY   SANDBOX                  REASON              AGE
+sandboxclaim.extensions.agents.x-k8s.io/sandbox-claim-82de7ce3   True    sandbox-claim-82de7ce3   DependenciesReady   7s
+sandboxclaim.extensions.agents.x-k8s.io/sandbox-claim-ba181c38   True    probe-pool-c29m5         DependenciesReady   7s
+sandboxclaim.extensions.agents.x-k8s.io/sandbox-claim-deb2e87e   True    probe-pool-hg7jt         DependenciesReady   8s
+
+NAME                                             READY   REASON              AGE
+sandbox.agents.x-k8s.io/probe-pool-bpwr8         True    DependenciesReady   7s
+sandbox.agents.x-k8s.io/probe-pool-c29m5         True    DependenciesReady   34s
+sandbox.agents.x-k8s.io/probe-pool-hg7jt         True    DependenciesReady   64s
+sandbox.agents.x-k8s.io/probe-pool-vrnpr         True    DependenciesReady   8s
+sandbox.agents.x-k8s.io/sandbox-claim-82de7ce3   True    DependenciesReady   5s
+
+NAME                         READY   STATUS    RESTARTS   AGE   IP            NODE                          NOMINATED NODE   READINESS GATES
+pod/probe-pool-bpwr8         1/1     Running   0          7s    10.244.0.71   agent-sandbox-control-plane   <none>           <none>
+pod/probe-pool-c29m5         1/1     Running   0          34s   10.244.0.66   agent-sandbox-control-plane   <none>           <none>
+pod/probe-pool-hg7jt         1/1     Running   0          64s   10.244.0.60   agent-sandbox-control-plane   <none>           <none>
+pod/probe-pool-vrnpr         1/1     Running   0          8s    10.244.0.70   agent-sandbox-control-plane   <none>           <none>
+pod/sandbox-claim-82de7ce3   1/1     Running   0          5s    10.244.0.72   agent-sandbox-control-plane   <none>           <none>
+
+claimed sandbox -> its own pod: probe-pool-hg7jt  hostname inside: probe-pool-hg7jt
+claimed sandbox -> its own pod: probe-pool-c29m5  hostname inside: probe-pool-c29m5
+claimed sandbox -> its own pod: sandbox-claim-82de7ce3  hostname inside: sandbox-claim-82de7ce3
+
+--- Substrate: create four actors ---
+$ kubectl ate get actor -a lab
+ATESPACE   NAME   TEMPLATE           STATE                   WORKER POD   WORKER IPS   VERSION   AGE
+lab        u1     lab/probe-memory   ACTOR_STATE_SUSPENDED   <none>                    1         0s
+lab        u2     lab/probe-memory   ACTOR_STATE_SUSPENDED   <none>                    1         0s
+lab        u3     lab/probe-memory   ACTOR_STATE_SUSPENDED   <none>                    1         0s
+lab        u4     lab/probe-memory   ACTOR_STATE_SUSPENDED   <none>                    1         0s
+
+$ kubectl get actors -n lab   (actors are not Kubernetes objects)
+error: the server doesn't have a resource type "actors"
+
+$ kubectl get pods -n lab
+NAME                   READY   STATUS    RESTARTS   AGE
+lab-68c78fb4cd-f7fdd   1/1     Running   0          8m12s
+
+Wake each actor with one request:
+  u1: first request 121 ms -> {"memory": 1, "volume": 1, "rootfs": 1, "pid": 1, "hostname": "actor", "process_age_s": 52.1}
+  u2: first request 99 ms -> {"memory": 1, "volume": 1, "rootfs": 1, "pid": 1, "hostname": "actor", "process_age_s": 52.9}
+  u3: first request 237 ms -> {"memory": 1, "volume": 1, "rootfs": 1, "pid": 1, "hostname": "actor", "process_age_s": 53.8}
+  u4: first request 108 ms -> {"memory": 1, "volume": 1, "rootfs": 1, "pid": 1, "hostname": "actor", "process_age_s": 54.6}
+
+$ kubectl ate get actor -a lab
+ATESPACE   NAME   TEMPLATE           STATE                 WORKER POD                 WORKER IPS    VERSION   AGE
+lab        u1     lab/probe-memory   ACTOR_STATE_RUNNING   lab/lab-68c78fb4cd-f7fdd   10.244.0.32   3         3s
+lab        u2     lab/probe-memory   ACTOR_STATE_RUNNING   lab/lab-68c78fb4cd-f7fdd   10.244.0.32   3         3s
+lab        u3     lab/probe-memory   ACTOR_STATE_RUNNING   lab/lab-68c78fb4cd-f7fdd   10.244.0.32   3         3s
+lab        u4     lab/probe-memory   ACTOR_STATE_RUNNING   lab/lab-68c78fb4cd-f7fdd   10.244.0.32   3         3s
+
+Worker pods in namespace lab: 1
+Running actors on them:       4
+
+On the node, one gVisor sandbox process per actor (kind only):
+  u1 -> runsc-sandbox pid 116745
+  u2 -> runsc-sandbox pid 116803
+  u3 -> runsc-sandbox pid 116877
+  u4 -> runsc-sandbox pid 116954
